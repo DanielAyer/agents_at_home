@@ -13,7 +13,9 @@
 - [ ] **fu: Hub Comms tab** (see the voice-loop item above).
 
 ## Voice
-- [ ] **Change the vocal schema for the interface.** Release "process" as the end-of-turn keyword. Add spoken commands of the form "computer <command>" that work during dictation, e.g. "computer pause". (Touches switchboard-at-home's live transcription and the phone app; sah-agents' "sic" literal marker should cover "computer" too.)
+- [x] **Change the vocal schema for the interface.** Release "process" as the end-of-turn keyword. Add spoken commands of the form "computer <command>" that work during dictation, e.g. "computer pause". Done: a 2-second pause sends; "computer pause" / "computer resume" nest contexts (simon keeps its target in step); unknown commands pause and ask; paused contexts drop after 30 min.
+- [ ] More "computer" commands as needs come up (e.g. cancel, scratch that).
+- [ ] fu: only treat "computer" as a command at the start of a clause, if it trips on everyday speech ("my computer is slow").
 
 ## Hub
 - [ ] Show each agent's live state on the trunk (registered, busy), not only its service.

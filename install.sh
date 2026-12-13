@@ -434,7 +434,7 @@ print(f"host={shlex.quote(u.hostname or \"localhost\")} port={u.port or 5432} db
 
 Agents-At-Home is installed.
   Start:  $( [[ "${STARTUP:-ondemand}" == boot ]] && echo "running now and at every boot" || echo "run 'sah-agents' (Ctrl-C stops everything), or 'sah-agents up' / 'down'" )
-  Talk:   choose simon on your phone, then "<agent>, <task> ... process".  "$NAME out" releases.
+  Talk:   choose simon on your phone, then "<agent>, <task>" (a 2 s pause sends it).  "$NAME out" releases.
   Hub:    'aah hub url' prints the link (the hub runs while the agents do; 'aah hub' runs it by itself)
   Admin:  the agents' config belongs to aah_user; 'sah-agents' and 'aah' act as it (sudo)
           Agents, settings, the guide and the inbox are there; Apply writes the services.
@@ -451,6 +451,7 @@ install_with_progress() {
   mkdir -p "$LOG_DIR"
   log="$LOG_DIR/install-$(date +%Y%m%d-%H%M%S).log"
   state="$(mktemp)"
+  ln -sfn "$log" "$LOG_DIR/latest.log"           # the newest log, always at the same path
   clear_screen
   echo "Agents-At-Home needs sudo for the install; asking once now."
   sudo -v || die "sudo is needed to install"
@@ -474,18 +475,26 @@ install_with_progress() {
   if (( rc == 0 )); then
     dlg --title "Installed" --msgbox "$(sed -n '/^Agents-At-Home is installed/,$p' "$log")
 
-Full log: $log" 22 90
+Full log: $LOG_DIR/latest.log" 22 90
     clear_screen
     sed -n '/^Agents-At-Home is installed/,$p' "$log"
+    echo
+    echo "Full log: $log"
+    echo "     (or: $LOG_DIR/latest.log)"
   else
     dlg --title "Install stopped" --msgbox "Stopped at: $(cat "$state" 2>/dev/null || echo 'the start')
 
 Last lines of the log:
 $(tail -n 12 "$log" | cut -c1-86)
 
-Full log: $log" 24 92
+Full log: $LOG_DIR/latest.log" 24 92
     clear_screen
-    echo "Install stopped at: $(cat "$state" 2>/dev/null). Full log: $log"
+    echo "Install stopped at: $(cat "$state" 2>/dev/null)"
+    echo
+    tail -n 20 "$log"
+    echo
+    echo "Full log: $log"
+    echo "     (or: $LOG_DIR/latest.log)"
   fi
   rm -f "$state"
   return "$rc"

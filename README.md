@@ -26,7 +26,7 @@ git clone https://github.com/DanielAyer/agents_at_home && cd agents_at_home
 ./install.sh
 ```
 
-The installer asks a few questions in terminal menus, shows a summary, and installs only after you confirm. The install runs in one window with a progress bar and the current step; the full output goes to a log in `~/.local/state/agents-at-home/`, and if a step fails the window shows where it stopped and the end of the log:
+The installer asks a few questions in terminal menus, shows a summary, and installs only after you confirm. The install runs in one window with a progress bar and the current step; the full output goes to a log in `~/.local/state/agents-at-home/` (the newest is always `latest.log`; the path is printed when the window closes), and if a step fails the window shows where it stopped and the end of the log:
 
 1. **Install mode**
    - **EIOSM**, Everything Is On The Same Machine: installs every piece fresh, here.
@@ -54,8 +54,9 @@ Re-run with the same answers (they're saved, without the API key):
 
 ## After installing
 
-- **Talk:** set the phone app's destination to **simon**, then "cal, what's on tomorrow, process."
-  - "process" sends your turn.
+- **Talk:** set the phone app's destination to **simon**, then "cal, what's on tomorrow?"
+  - A 2-second pause sends your turn.
+  - "computer pause" parks what you're saying so you can talk to someone else; "computer resume" picks it back up.
   - "\<name\> out" releases the agent.
 - **Hub:** `aah hub url` prints the link. Open it in your browser on this machine.
 - **Health:** `sah-agents check`, or Check in the hub.
