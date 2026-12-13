@@ -81,6 +81,8 @@ class InstallerTest(unittest.TestCase):
         _, v, _, saved = self.run_installer(
             ["EIOSM", "Dan", "install", "voice", "install", "qwen3:8b", "ondemand"], "--ask-only")
         out, *_ = self.run_installer([], "--answers", str(saved), "--dry-run")
+        self.assertIn("config add service.extra_units aah-hub.service", out)
+        self.assertIn("(write /etc/systemd/system/aah-hub.service)", out)
         for step in ["sudo apt-get install -y git python3-venv nftables postgresql",
                      "sudo apt-get install -y zenohd",
                      "sudo systemctl enable --now zenohd.service",
@@ -89,7 +91,7 @@ class InstallerTest(unittest.TestCase):
                      "switchboard-at-home/install.sh --service",
                      "curl -fsSL https://ollama.com/install.sh | sh",
                      "bin/sah-agents config set user.name Dan",
-                     "bin/sah-agents config set service.agents simon",
+                     "bin/sah-agents config add service.agents simon",
                      "bin/sah-agents config set service.autostart false",
                      "bin/sah-agents config set ollama.model qwen3:8b",
                      "sah-agents/install.sh --service",

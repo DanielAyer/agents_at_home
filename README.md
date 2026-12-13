@@ -57,9 +57,26 @@ Re-run with the same answers (they're saved, without the API key):
 - **Talk:** set the phone app's destination to **simon**, then "cal, what's on tomorrow, process."
   - "process" sends your turn.
   - "\<name\> out" releases the agent.
-- **Add an agent:** `sah-agents config add service.agents <name>`, then re-run sah-agents' `./install.sh --service`.
-- **Health:** `sah-agents check`.
-- **Logs:** `journalctl -u 'sah-agent@*' -f`.
+- **Hub:** `aah hub url` prints the link. Open it in your browser on this machine.
+- **Health:** `sah-agents check`, or Check in the hub.
+- **Logs:** `journalctl -u 'sah-agent@*' -f`, or the hub's Logs tab.
+
+## The hub
+
+A local web page for running AAH: `http://127.0.0.1:7480`, served by `aah-hub.service`. It runs as `aah_user`, the admin account that owns the agents' config, starts and stops with the agents (`sah-agents`, `up`, `down`), and can also run alone with `aah hub`. Your `aah` and `sah-agents` commands act as `aah_user` through sudo, so your other programs, which run as you, can't change the agents.
+
+| Tab | What you do there |
+| --- | --- |
+| Status | Start all, stop all (the hub stays up), check |
+| Agents | Turn agents on and off, set their limits and network, define new ones as a role + tool packs ("Start from Eitri") |
+| Settings | Database connections, and every other setting |
+| Guide | Edit morals, your guidelines, and the defaults |
+| Inbox | Upload CSV and schema files for agents to read |
+| Logs | Journal of any unit, or all of them |
+
+When a change needs the services rewritten, an **Apply** bar appears. Apply runs `sah-agents apply`, the root helper your polkit rule allows; it checks every value before writing anything.
+
+**Access.** The hub listens on 127.0.0.1 only. Every API call needs the key in `/var/lib/aah/.config/agents-at-home/hub-key` (mode 600, readable by `aah_user` only), which the link passes to the page after `#`. Other web pages can't send it, and requests for any other host name are refused. LAN access is an fu.
 
 ## Development
 

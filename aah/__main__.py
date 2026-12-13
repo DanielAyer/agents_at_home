@@ -1,11 +1,15 @@
-"""Helpers the installer calls (python3 -m aah ...). Each prints plain text for the shell."""
+"""python3 -m aah ...
+
+    hub [url]          the local web hub (see aah/hub/server.py)
+    routers | sah ENDPOINT | ollama URL | plan
+                       helpers the installer calls; each prints plain text for the shell
+"""
 
 from __future__ import annotations
 
 import shlex
 import sys
 
-from . import detect
 
 
 def main(argv: list[str]) -> int:
@@ -13,6 +17,10 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     cmd, args = argv[0], argv[1:]
+    if cmd == "hub":
+        from .hub import server
+        return server.main(args)
+    from . import detect
     if cmd == "routers":
         print("\n".join(detect.routers()))
     elif cmd == "sah":

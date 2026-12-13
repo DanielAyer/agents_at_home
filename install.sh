@@ -5,6 +5,7 @@
 #   ./install.sh --ask-only       ask and save the answers; install nothing
 #   ./install.sh --answers FILE   install from saved answers, no questions
 #   ./install.sh --dry-run        show every step instead of running it
+#   ./install.sh --hub            only (re)install the hub, on a machine where sah-agents runs
 #
 # Answers are saved to ~/.config/agents-at-home/answers.env, so a re-run can
 # reuse them:  ./install.sh --answers ~/.config/agents-at-home/answers.env
@@ -28,11 +29,13 @@ TITLE="Agents-At-Home"
 DRY=0
 ASK=1
 ASK_ONLY=0
+HUB_ONLY=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run)  DRY=1 ;;
     --ask-only) ASK_ONLY=1 ;;
+    --hub)      HUB_ONLY=1 ;;
     --answers)  ASK=0; ANSWERS="$2"; shift ;;
     -h|--help)  sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)"; exit 2 ;;
@@ -222,6 +225,60 @@ component() {   # component NAME -> path to a checkout (sibling of this repo, or
 }
 
 # --- the install ------------------------------------------------------------------------------
+install_hub() {
+  say "Hub: the local web page for status, agents and settings (runs as aah_user)"
+  local HUB=/opt/agents-at-home ADMIN=aah_user DIRECT=/opt/sah-agents/bin/sah-agents
+  run sudo install -d -m 0755 "$HUB"
+  run sudo rm -rf "$HUB/aah"
+  run sudo cp -r "$HERE/aah" "$HUB/aah"
+  run_sh "sudo find '$HUB/aah' -name __pycache__ -prune -exec rm -rf {} +"
+  run sudo chmod -R a+rX "$HUB"
+  run mkdir -p "$HOME/.local/bin"
+  # Your 'aah' command: acts as aah_user, who owns the hub's key and the agents' config.
+  if (( DRY )); then echo "+ (write $HOME/.local/bin/aah)"
+  else
+    cat > "$HOME/.local/bin/aah" <<LAUNCHER
+#!/bin/sh
+# Agents-At-Home: 'aah hub url' (the hub's link), 'aah hub' (run the hub by itself).
+# Runs as $ADMIN (sudo), who owns the hub's key and the agents' config.
+exec sudo -u $ADMIN env HOME=/var/lib/aah PYTHONPATH="$HUB" AAH_SAH_AGENTS="$DIRECT" /usr/bin/python3 -m aah "\$@"
+LAUNCHER
+  fi
+  run chmod +x "$HOME/.local/bin/aah"
+  # Runs as aah_user, on demand with the agents. Standard library only: the system Python.
+  # No NoNewPrivileges: it applies changes through pkexec, which the polkit rule allows aah_user.
+  local unit
+  unit="[Unit]
+Description=Agents-At-Home hub (http://127.0.0.1:7480)
+After=network.target
+
+[Service]
+Type=simple
+User=$ADMIN
+Environment=HOME=/var/lib/aah
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=PYTHONPATH=$HUB
+Environment=AAH_SAH_AGENTS=$DIRECT
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/
+ExecStart=/usr/bin/python3 -m aah hub
+Restart=on-failure
+RestartSec=3
+PrivateTmp=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target"
+  if (( DRY )); then echo "+ (write /etc/systemd/system/aah-hub.service)"
+  else printf '%s\n' "$unit" | sudo tee /etc/systemd/system/aah-hub.service >/dev/null; fi
+  run sudo systemctl daemon-reload
+  if [[ "${STARTUP:-ondemand}" == boot ]]; then
+    run sudo systemctl enable --now aah-hub.service
+  else
+    run sudo systemctl disable aah-hub.service
+  fi
+}
+
 install_all() {
   command -v apt-get >/dev/null 2>&1 || die "this installer needs apt (Debian/Ubuntu)"
   (( DRY )) || sudo -v || die "needs sudo"
@@ -273,7 +330,7 @@ install_all() {
   run env SAH_PATH="$SAH_DIR" SAH_AGENTS_USER_NAME="$NAME" "$AG_DIR/install.sh"
   run "$SA" config set user.name "$NAME"
   run "$SA" config set zenoh.connect "$ENDPOINT"
-  run "$SA" config set service.agents simon
+  run "$SA" config add service.agents simon          # add: a re-run keeps agents you added
   run "$SA" config set service.autostart "$( [[ "${STARTUP:-ondemand}" == boot ]] && echo true || echo false )"
   run "$SA" config set service.pool_cpus "$PLAN_POOL_CPUS"
   run "$SA" config set service.llm_cpus "$PLAN_LLM_CPUS"
@@ -292,9 +349,14 @@ install_all() {
       run "$SA" config set llm.model "$LLM_MODEL"
       [[ -n "$LLM_KEY_FILE" ]] && run "$SA" config set llm.api_key_file /etc/sah-agents/llm.key ;;
   esac
-  [[ "$DB" == dsn ]] && run "$SA" config set db.connections.local "$DB_DSN"
+  if [[ "$DB" == dsn ]]; then
+    run "$SA" config set db.connections.local "$DB_DSN"
+    run "$SA" config set db.store local
+  fi
 
+  run "$SA" config add service.extra_units aah-hub.service
   run env SAH_PATH="$SAH_DIR" "$AG_DIR/install.sh" --service
+  install_hub
 
   local restart=0
   if [[ -n "$LLM_KEY_FILE" ]]; then
@@ -314,7 +376,7 @@ print(f"host={shlex.quote(u.hostname or \"localhost\")} port={u.port or 5432} db
       run sudo install -d -o sah-agents -g sah-agents -m 0700 /var/lib/sah-agents
       printf '%s:%s:%s:%s:%s\n' "$host" "$port" "$dbname" "$user" "$pw" |
         if (( DRY )); then echo "+ (write /var/lib/sah-agents/.pgpass)"; cat >/dev/null;
-        else sudo tee /var/lib/sah-agents/.pgpass >/dev/null; fi
+        else sudo tee -a /var/lib/sah-agents/.pgpass >/dev/null; fi    # add: apply keeps the agents' lines
       run sudo chown sah-agents:sah-agents /var/lib/sah-agents/.pgpass
       run sudo chmod 600 /var/lib/sah-agents/.pgpass
       restart=1
@@ -337,12 +399,23 @@ print(f"host={shlex.quote(u.hostname or \"localhost\")} port={u.port or 5432} db
 Agents-At-Home is installed.
   Start:  $( [[ "${STARTUP:-ondemand}" == boot ]] && echo "running now and at every boot" || echo "run 'sah-agents' (Ctrl-C stops everything), or 'sah-agents up' / 'down'" )
   Talk:   choose simon on your phone, then "<agent>, <task> ... process".  "$NAME out" releases.
-  Add an agent:  sah-agents config add service.agents <name>  then re-run sah-agents' install.sh --service
+  Hub:    'aah hub url' prints the link (the hub runs while the agents do; 'aah hub' runs it by itself)
+  Admin:  the agents' config belongs to aah_user; 'sah-agents' and 'aah' act as it (sudo)
+          Agents, settings, the guide and the inbox are there; Apply writes the services.
   Logs:   journalctl -u 'sah-agent@*' -f
 EOF
 }
 
 # --- main -----------------------------------------------------------------------------------
+if (( HUB_ONLY )); then
+  [[ -x /opt/sah-agents/bin/sah-agents ]] || die "install sah-agents' services first (its install.sh --service)"
+  STARTUP="$(sudo -u aah_user /opt/sah-agents/bin/sah-agents config get service.autostart | grep -q true && echo boot || echo ondemand)"
+  run sudo -u aah_user /opt/sah-agents/bin/sah-agents config add service.extra_units aah-hub.service
+  install_hub
+  echo
+  echo "Hub installed. Link: aah hub url   (it starts with the agents: sah-agents up)"
+  exit 0
+fi
 bootstrap
 if (( ASK )); then
   ask
